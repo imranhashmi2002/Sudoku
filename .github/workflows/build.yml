@@ -1,0 +1,54 @@
+name: Build Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Test game rules
+        run: node tests/engine.test.js 60
+
+      - name: Build signed APK
+        working-directory: android
+        run: |
+          ALIAS=$(keytool -list -keystore keystore/release.p12 -storetype pkcs12 -storepass sudoku | grep -i PrivateKeyEntry | head -n1 | cut -d, -f1)
+          echo "Key alias: $ALIAS"
+          gradle assembleRelease --no-daemon -PversionCode=${{ github.run_number }} "-PkeyAlias=$ALIAS"
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk ../out/Sudoku-1.0.${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sudoku-apk
+          path: out/*.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Sudoku 1.0.${{ github.run_number }}
+          body: Download the .apk below and open it on your Android phone to install or update.
+          files: out/*.apk
+          make_latest: true

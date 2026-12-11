@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon: a white 3x3 Sudoku grid with the centre cell highlighted, inside the safe zone of a 108dp adaptive icon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- highlighted centre cell -->
+    <path android:fillColor="#FFD23F" android:pathData="M46,46h16v16h-16z" />
+    <!-- outer frame -->
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M30,30h48v48h-48z M33,33v42h42v-42z" />
+    <!-- inner lines -->
+    <path android:fillColor="#FFFFFF" android:pathData="M44.5,33h2v42h-2z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M61.5,33h2v42h-2z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M33,44.5h42v2h-42z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M33,61.5h42v2h-42z" />
+    <!-- a few "digits" as dots -->
+    <path android:fillColor="#FFFFFF" android:pathData="M38.5,36a3,3 0 1,1 0,6a3,3 0 1,1 0,-6z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M69.5,36a3,3 0 1,1 0,6a3,3 0 1,1 0,-6z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,67a3,3 0 1,1 0,6a3,3 0 1,1 0,-6z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M38.5,67a3,3 0 1,1 0,6a3,3 0 1,1 0,-6z" />
+    <path android:fillColor="#2F6BEB" android:pathData="M54,50a4,4 0 1,1 0,8a4,4 0 1,1 0,-8z" />
+</vector>
