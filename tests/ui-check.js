@@ -47,6 +47,15 @@ const errors = [];
     }
     errors.push('none of ' + texts.join('/') + ' in ' + scope);
   };
+  // click "Next" through a walkthrough until its last step (optionally screenshot each step)
+  const hasBtn = (scope, t) => js(`!![...document.querySelectorAll(${JSON.stringify(scope)})].find(b => b.textContent.trim() === ${JSON.stringify(t)} && b.offsetParent)`);
+  const throughSteps = async (scope, shotName) => {
+    for (let k = 1; k < 8; k++) {
+      if (shotName) await shot(shotName + '-step' + k);
+      if (!(await hasBtn(scope, 'Next'))) return k;
+      await tapText(scope, 'Next'); await sleep(150);
+    }
+  };
   const S = expr => js('(() => { const S = __sudoku.S; return ' + expr + '; })()');
 
   await cdp('Runtime.enable'); await cdp('Page.enable');
@@ -82,6 +91,7 @@ const errors = [];
   await tap('#pencilBtn'); await sleep(300); await shot('06-fast-pencil');
   await tap('#hintBtn'); await sleep(400); await shot('07-hint');
   console.log('hint title:', await js(`document.querySelector('#hintCard h3').textContent`));
+  await throughSteps('#hintCard .cbtn');
   await tapFirst('#hintCard .cbtn', ['Place it', 'Apply']); await sleep(300);
   // keep using hints until a non-single technique appears
   let title = '';
@@ -91,6 +101,7 @@ const errors = [];
     if (!/Single|Full House/.test(title)) break;
     const info = await js(`(() => { const c = document.querySelector('#hintCard'); return c.className + ' | ' + [...c.querySelectorAll('.cbtn')].map(b => b.textContent + '@' + Math.round(b.getBoundingClientRect().top)).join(',') + ' | win ' + innerHeight; })()`);
     if (k < 3 || !info.includes('Place it@')) console.log('hint', k, title, info);
+    await throughSteps('#hintCard .cbtn');
     await tapText('#hintCard .cbtn', 'Place it');
   }
   console.log('first non-single hint:', title);
@@ -137,14 +148,16 @@ const errors = [];
   for (let k = 0; k < 5; k++) { await tapText('#lessonCard .cbtn', 'Next'); await sleep(100); }
   await shot('10d-xwing-deep-last');
   await tap('#gameBack'); await sleep(200);
-  for (const id of ['xWing', 'hiddenSingle', 'simpleColoring']) {
+  for (const id of ['xWing', 'hiddenSingle', 'simpleColoring', 'skyscraper', 'twoStringKite', 'xyWing']) {
     await js(`__sudoku.openLesson('${id}')`); await sleep(1000);
     await shot(`11-${id}-intro`);
     await tapText('#lessonCard .cbtn', 'Try it'); await sleep(200);
     const pencil = await js(`!!document.querySelector('#lessonCard .cbtn') && document.querySelector('#lessonCard .cbtn').textContent`);
     if (pencil === 'Fast Pencil') { await tapText('#lessonCard .cbtn', 'Fast Pencil'); await sleep(200); }
     await shot(`12-${id}-find`);
-    await tapText('#lessonCard .cbtn', 'Show me'); await sleep(200); await shot(`13-${id}-show`);
+    await tapText('#lessonCard .cbtn', 'Show me'); await sleep(300);
+    console.log(id, 'walkthrough steps:', await throughSteps('#lessonCard .cbtn', `13-${id}`),
+      '| lines drawn:', await js('document.querySelectorAll("#board .overlay line").length'), '| roles:', await js('[...document.querySelectorAll("#lessonCard .role b")].map(b => b.textContent).join(", ")'));
     console.log(id, 'names to tap:', await js('document.querySelectorAll("#lessonCard a.ref").length'),
       '| why box:', await js('!!document.querySelector("#lessonCard .why")'));
     await js('document.querySelector("#lessonCard a.ref") && document.querySelector("#lessonCard a.ref").click()'); await sleep(250);
@@ -157,7 +170,7 @@ const errors = [];
   // practice mode on a lesson
   await js(`__sudoku.openLesson('nakedPair')`); await sleep(200);
   await tapText('#lessonCard .cbtn', 'Try it'); await tapText('#lessonCard .cbtn', 'Fast Pencil');
-  await tapText('#lessonCard .cbtn', 'Show me'); await tapText('#lessonCard .cbtn', 'Remove'); await tapText('#lessonCard .cbtn', 'Keep solving'); await sleep(200);
+  await tapText('#lessonCard .cbtn', 'Show me'); await throughSteps('#lessonCard .cbtn'); await tapText('#lessonCard .cbtn', 'Remove'); await tapText('#lessonCard .cbtn', 'Keep solving'); await sleep(200);
   await tap('#hintBtn'); await sleep(300); await shot('15-lesson-practice-hint');
   await tap('#gameBack'); await sleep(200); await tap('#learn [data-back]'); await sleep(200);
   // rules concept lesson

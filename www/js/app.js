@@ -216,6 +216,38 @@
     board.appendChild(c);
     cells.push({ el: c, v: c.firstChild, nt: Array.from(c.lastChild.children) });
   }
+  // drawing layer over the board: links, arrows and role labels for walkthroughs
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const overlay = document.createElementNS(SVGNS, 'svg');
+  overlay.setAttribute('viewBox', '0 0 9 9'); overlay.setAttribute('class', 'overlay');
+  board.appendChild(overlay);
+  const OL_DEFS = '<defs>' + ['arrow', 'x'].map(k => `<marker id="mk-${k}" viewBox="0 0 10 10" refX="7" refY="5" markerUnits="userSpaceOnUse" markerWidth=".3" markerHeight=".3" orient="auto-start-reverse">` +
+    `<path d="M0 0L10 5L0 10z" class="mk-${k}"/></marker>`).join('') + '</defs>';
+  function olPoint(i, d) {
+    const r = SE.ROW[i], c = SE.COL[i];
+    return d ? [c + ((d - 1) % 3 + .5) / 3, r + (Math.floor((d - 1) / 3) + .5) / 3] : [c + .5, r + .5];
+  }
+  function drawOverlay(hl) {
+    if (!hl || (!(hl.lines && hl.lines.length) && !(hl.labels && hl.labels.length))) { overlay.innerHTML = ''; return; }
+    let s = OL_DEFS;
+    for (const l of hl.lines || []) {
+      let [x1, y1] = olPoint(l.a, l.da), [x2, y2] = olPoint(l.b, l.db);
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+      const s1 = l.da ? .16 : .3, s2 = l.db ? .18 : .32;          // stop short of the digit / cell centre
+      if (len > s1 + s2 + .05) { x1 += dx / len * s1; y1 += dy / len * s1; x2 -= dx / len * s2; y2 -= dy / len * s2; }
+      const end = l.t === 'arrow' ? ' marker-end="url(#mk-arrow)"' : '';
+      s += `<line x1="${x1.toFixed(3)}" y1="${y1.toFixed(3)}" x2="${x2.toFixed(3)}" y2="${y2.toFixed(3)}" class="ol-${l.t}"${end}/>`;
+    }
+    for (const [i, text] of hl.labels || []) {
+      // sit on the cell's bottom edge, or its top edge in the last row / when a highlighted note (7–9) is at the bottom
+      const ds = (hl.marks || []).filter(m => m[0] === i).map(m => m[1]);
+      const top = SE.ROW[i] === 8 || (ds.some(d => d >= 7) && !ds.some(d => d <= 3));
+      const x = SE.COL[i] + .5, y = SE.ROW[i] + (top ? .09 : .97), w = Math.max(.42, text.length * .118 + .14);
+      s += `<g class="ol-label"><rect x="${(x - w / 2).toFixed(3)}" y="${(y - .14).toFixed(3)}" width="${w.toFixed(3)}" height=".25" rx=".08"/>` +
+        `<text x="${x}" y="${(y + .065).toFixed(3)}">${text}</text></g>`;
+    }
+    overlay.innerHTML = s;
+  }
   board.addEventListener('pointerdown', e => {
     const c = e.target.closest('.cell'); if (!c || !S || S.paused) return;
     S.sel = +c.dataset.i; renderBoard();
@@ -449,6 +481,7 @@
     // 1. wrong digits first
     const wrong = [];
     for (let i = 0; i < 81; i++) if (S.vals[i] && S.vals[i] !== S.sol[i]) wrong.push(i);
+    S.walk = null;
     if (wrong.length) {
       S.hl = { cells: wrong, units: [] };
       showHint(`<div class="kicker">Mistake</div><h3>${wrong.length > 1 ? 'Some digits are wrong' : 'This digit is wrong'}</h3>` +
@@ -470,18 +503,31 @@
       return;
     }
     const needsNotes = step.elim.length && step.elim.concat(step.marks.map(m => [m[0], m[1]])).some(([i]) => !S.notes[i]);
-    S.hl = step;
-    let html = `<div class="kicker">${['Easy', 'Medium', 'Hard', 'Expert'][step.level]} technique</div><h3>${step.name}</h3><p>${step.text}</p>` + whyIgnore(step, c);
-    if (badNotes.length) html += `<p><b>Note:</b> your notes in ${badNotes.slice(0, 4).map(SE.cellName).join(', ')}${badNotes.length > 4 ? '…' : ''} are missing the right digit — Fast Pencil rebuilds them.</p>`;
-    if (needsNotes) html += '<p><b>Tip:</b> this step works on candidates. Tap <b>Fast Pencil</b> so you can see them.</p>';
-    html += legendFor(step);
-    const btns = [{ label: step.place.length ? 'Place it' : 'Apply', primary: true, action: () => applyStep(step) }];
-    if (needsNotes) btns.unshift({ label: 'Fast Pencil', action: () => { snapshot(); fastPencil(); afterMove(); $('hintBtn').click(); } });
+    const w = self.SW ? self.SW(step, S.vals, c) : { roles: [], frames: [step] };
+    S.walk = { step, w, k: 0, c, badNotes, needsNotes };
+    renderHintWalk();
+  });
+
+  // the hint, one step at a time: each step lights up only what it talks about and draws on the board
+  function renderHintWalk() {
+    const W = S.walk; if (!W) return;
+    const { step, w, c, badNotes, needsNotes } = W, n = w.frames.length, k = W.k, f = w.frames[k], last = k === n - 1;
+    S.hl = Object.assign({}, f);
+    let html = `<div class="kicker">${['Easy', 'Medium', 'Hard', 'Expert'][step.level]} technique · Step ${k + 1} of ${n}</div><h3>${step.name}</h3><p>${f.say}</p>`;
+    if (k === 0 && badNotes.length) html += `<p><b>Note:</b> your notes in ${badNotes.slice(0, 4).map(SE.cellName).join(', ')}${badNotes.length > 4 ? '…' : ''} are missing the right digit — Fast Pencil rebuilds them.</p>`;
+    if (k === 0 && needsNotes) html += '<p><b>Tip:</b> this step works on candidates. Tap <b>Fast Pencil</b> so you can see them.</p>';
+    if (last) html += whyIgnore(step, c) + legendFor(step) +
+      `<details class="full"><summary>Full explanation</summary><p>${step.text}</p></details>`;
+    const btns = [];
+    if (k > 0) btns.push({ label: 'Back', action: () => { W.k--; renderHintWalk(); } });
+    if (!last) btns.push({ label: 'Next', primary: true, action: () => { W.k++; renderHintWalk(); } });
+    else btns.push({ label: step.place.length ? 'Place it' : 'Apply', primary: true, action: () => applyStep(step) });
+    if (needsNotes) btns.push({ label: 'Fast Pencil', action: () => { snapshot(); fastPencil(); afterMove(); $('hintBtn').click(); } });
     const L = SE.TECH[step.id] && self.LESSONS.find(l => l.id === step.id);
     if (L && S.mode === 'play') btns.push({ label: 'Learn this', action: () => { closeHint(); openLesson(step.id); } });
     btns.push({ label: 'Close', action: closeHint });
-    showHint(html, btns);
-  });
+    showHint(html, btns, rolesHtml(w) + frameDots(n, k));
+  }
 
   // ---------- tappable cell names: R6C6, row 3, columns 2 and 7, box 5 ----------
   const REF = /\b(rows|columns|boxes) ([1-9](?:, [1-9])*(?: and [1-9])?)|\bR([1-9])C([1-9])\b|\b(row|column|box) ([1-9])\b/gi;
@@ -504,7 +550,7 @@
     }
   }
   ['hintCard', 'lessonCard'].forEach(id => $(id).addEventListener('click', e => {
-    const a = e.target.closest('.ref'); if (!a) return;
+    const a = e.target.closest('.ref, .role'); if (!a) return;
     ping(a.dataset.c.split(',').map(Number)); buzz(8);
   }));
 
@@ -557,9 +603,9 @@
     return parts.length ? '<div class="legend">' + parts.join('') + '</div>' : '';
   }
 
-  function showHint(html, buttons) {
+  function showHint(html, buttons, after = '') {
     const card = $('hintCard');
-    card.innerHTML = linkRefs(html) + '<div class="row">' + buttons.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
+    card.innerHTML = linkRefs(html) + after + '<div class="row">' + buttons.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
     card.querySelectorAll('[data-i]').forEach(el => el.addEventListener('click', () => buttons[+el.dataset.i].action()));
     card.classList.remove('hidden');
     $('numpad').classList.add('hidden');
@@ -568,7 +614,7 @@
     renderBoard();
   }
   function closeHint() {
-    S.hl = null; $('hintCard').classList.add('hidden');
+    S.hl = null; S.walk = null; $('hintCard').classList.add('hidden');
     $('numpad').classList.toggle('hidden', S.mode === 'lesson' && S.lesson.phase !== 'practice');
     renderBoard();
   }
@@ -659,7 +705,16 @@
     }
     if (S.mode === 'play') $('pausedCover').classList.toggle('hidden', !S.paused);
     else $('pausedCover').classList.add('hidden');
+    drawOverlay(S.paused ? null : hl);
   }
+
+  // role buttons (Base, Roofs, Pivot…): tap to make those cells glow
+  function rolesHtml(w) {
+    if (!w || !w.roles.length) return '';
+    return '<div class="roles">' + w.roles.map(([n, cs]) =>
+      `<button class="role" data-c="${cs.join(',')}"><b>${n}</b>${cs.length <= 4 ? '<span>' + cs.map(SE.cellName).join(' · ') + '</span>' : ''}</button>`).join('') + '</div>';
+  }
+  function frameDots(n, k) { return n > 1 ? '<div class="dots">' + Array.from({ length: n }, (_, j) => `<i class="${j === k ? 'on' : ''}"></i>`).join('') + '</div>' : ''; }
 
   // ---------- lessons ----------
   const decodeC = s => { const c = new Uint16Array(81); for (let i = 0; i < 81; i++) c[i] = parseInt(s.substr(i * 2, 2), 36); return c; };
@@ -685,6 +740,8 @@
       S.lesson.cands = e.c ? decodeC(e.c) : SE.basicCands(g);
       S.lesson.step = SE.TECH[id].find(g, S.lesson.cands);
       S.lesson.step.name = SE.TECH[id].name;
+      S.lesson.w = self.SW ? self.SW(S.lesson.step, g, S.lesson.cands) : { roles: [], frames: [S.lesson.step] };
+      S.lesson.k = 0;
     }
     if (fromGame || stack[stack.length - 1] !== 'game') go('game'); else show('game');
     $('hintCard').classList.add('hidden');
@@ -695,7 +752,7 @@
 
   function renderLesson() {
     const L = S.lesson, def = L.def, card = $('lessonCard');
-    let html = '', btns = [];
+    let html = '', btns = [], after = '';
     if (def.type === 'concept') {
       const p = def.pages[L.page];
       S.hl = { units: (p.hl && p.hl.units) || [], cells: (p.hl && p.hl.cells) || [] };
@@ -740,11 +797,16 @@
         S.hl = { units: st.units };
         html = kick + `<h3>Step ${def.noPencil ? 1 : 2} · Find the ${def.name}</h3><p>${findTip(def, st)}</p>` + trickHtml(def) +
           '<p>Take a moment to look, then tap <b>Show me</b>.</p>';
-        btns.push({ label: 'Show me', primary: true, action: () => { L.phase = 'show'; renderLesson(); } });
+        btns.push({ label: 'Show me', primary: true, action: () => { L.phase = 'show'; L.k = 0; renderLesson(); } });
       } else if (L.phase === 'show') {
-        S.hl = st;
-        html = kick + `<h3>${st.short}</h3><p>${st.text}</p>` + whyIgnore(st, L.cands) + legendFor(st);
-        btns.push({ label: st.place.length ? 'Place it' : 'Remove candidates', primary: true, action: () => {
+        const w = L.w, n = w.frames.length, f = w.frames[L.k], last = L.k === n - 1;
+        S.hl = Object.assign({}, f);
+        html = kick + `<h3>${st.short}</h3><h4>Step ${L.k + 1} of ${n}</h4><p>${f.say}</p>` +
+          (last ? whyIgnore(st, L.cands) + legendFor(st) + `<details class="full"><summary>Full explanation</summary><p>${st.text}</p></details>` : '');
+        after = rolesHtml(w) + frameDots(n, L.k);
+        btns.push({ label: 'Back', action: () => { if (L.k > 0) L.k--; else L.phase = 'find'; renderLesson(); } });
+        if (!last) btns.push({ label: 'Next', primary: true, action: () => { L.k++; renderLesson(); } });
+        else btns.push({ label: st.place.length ? 'Place it' : 'Remove candidates', primary: true, action: () => {
           for (const [i, d] of st.place) { S.vals[i] = d; S.notes[i] = 0; for (const p of SE.PEERS[i]) S.notes[p] &= ~bit(d); }
           for (const [i, d] of st.elim) S.notes[i] &= ~bit(d);
           L.phase = 'done'; learned[def.id] = true; store.set('learned', learned);
@@ -761,7 +823,7 @@
       }
     }
     if (def.type === 'concept' || (L.phase !== 'intro' && L.phase !== 'deep')) html = linkRefs(html);
-    card.innerHTML = html + '<div class="row">' + btns.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
+    card.innerHTML = html + after + '<div class="row">' + btns.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
     card.querySelectorAll('[data-i]').forEach(el => el.addEventListener('click', () => btns[+el.dataset.i].action()));
     card.scrollTop = 0;
     renderBoard();

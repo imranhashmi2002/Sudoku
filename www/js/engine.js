@@ -345,7 +345,7 @@
             return mk(id, {
               elim, cells, units, marks: cells.map(i => [i, d, 'a']),
               short: `${FISH[n]} on ${d} (${bN} ${bs})`,
-              text: `Look at digit ${d}. In ${bN} ${bs}, the ${d} can only go in cells that sit in ${cN} ${cs} (${cellList(cells)}). ` +
+              text: `Look at digit ${d}. In ${bN} ${bs} (the base), the ${d} can only go in cells that sit in ${cN} ${cs} (the cover): ${cellList(cells)}. ` +
                 `Each of these ${n} ${bN} needs its own ${d}, and no two of them can share a ${cN.slice(0, -1)}. ` +
                 `So these ${n} ${bN} put one ${d} in each of ${cN} ${cs}. Those ${cN} then already have their ${d}, ` +
                 `so ${d} can be removed from every other cell in ${cN} ${cs}: ${groupElims(elim)}.`
@@ -390,9 +390,9 @@
               elim, cells, units: [u1, u2], marks: [[q, d, 'a'], [s, d, 'a'], [p, d, 'b'], [r, d, 'b']],
               short: `Skyscraper on ${d}`,
               text: `Digit ${d}: in ${unitName(u1)} it can only be in ${cellName(p)} or ${cellName(q)}, and in ${unitName(u2)} only in ` +
-                `${cellName(r)} or ${cellName(s)}. ${cellName(p)} and ${cellName(r)} share a ${rowsBase ? 'column' : 'row'}, so they can't both be ${d}. ` +
+                `${cellName(r)} or ${cellName(s)} — two towers. The base, ${cellName(p)} and ${cellName(r)}, share a ${rowsBase ? 'column' : 'row'}, so they can't both be ${d}. ` +
                 `If ${cellName(p)} isn't ${d} then ${cellName(q)} is; if ${cellName(r)} isn't ${d} then ${cellName(s)} is. ` +
-                `So at least one of ${cellName(q)} and ${cellName(s)} is ${d}, and any cell that sees both of them can't be ${d}. Remove ${groupElims(elim)}.`
+                `So at least one of the roofs, ${cellName(q)} and ${cellName(s)}, is ${d}, and any cell that sees both roofs can't be ${d}. Remove ${groupElims(elim)}.`
             });
           }
         }
@@ -417,7 +417,7 @@
             marks: [[rf, d, 'a'], [cf, d, 'a'], [rb, d, 'b'], [cb, d, 'b']],
             short: `2-String Kite on ${d}`,
             text: `Digit ${d}: in ${unitName(ru)} it can only be in ${cellName(rb)} or ${cellName(rf)}; in ${unitName(cu)} only in ${cellName(cb)} or ${cellName(cf)}. ` +
-              `${cellName(rb)} and ${cellName(cb)} are in the same box (box ${BOX[rb] + 1}), so at most one of them is ${d}. ` +
+              `${cellName(rb)} and ${cellName(cb)} are in the same box (box ${BOX[rb] + 1}) — the knot — so at most one of them is ${d}. ` +
               `That forces at least one of the far ends, ${cellName(rf)} or ${cellName(cf)}, to be ${d}. ` +
               `${cellName(t)} sees both far ends, so it can't be ${d}. Remove ${d} from ${cellName(t)}.`
           });
@@ -497,7 +497,7 @@
             elim, cells: [a, b, la, lb], units: [u],
             marks: [[a, other, 'a'], [b, other, 'a'], [a, lk, 'b'], [b, lk, 'b'], [la, lk, 'b'], [lb, lk, 'b']],
             short: `W-Wing ${d1}${d2}`,
-            text: `${cellName(a)} and ${cellName(b)} both contain only ${lk} and ${other}. In ${unitName(u)}, ${lk} can only be in ${cellName(la)} or ${cellName(lb)}. ` +
+            text: `The twins ${cellName(a)} and ${cellName(b)} both contain only ${lk} and ${other}. The bridge: in ${unitName(u)}, ${lk} can only be in ${cellName(la)} or ${cellName(lb)}. ` +
               `If neither ${cellName(a)} nor ${cellName(b)} were ${other}, both would be ${lk} — then ${cellName(la)} (which sees ${cellName(a)}) and ` +
               `${cellName(lb)} (which sees ${cellName(b)}) could not be ${lk}, leaving ${unitName(u)} with no ${lk}. Impossible. ` +
               `So at least one of them is ${other}, and cells that see both can't be ${other}. Remove ${groupElims(elim)}.`
@@ -525,6 +525,8 @@
         if (comp.length < 4) continue;
         const A = comp.filter(i => color.get(i) === 0), B = comp.filter(i => color.get(i) === 1);
         const marks = A.map(i => [i, d, 'a']).concat(B.map(i => [i, d, 'b']));
+        const inComp = new Set(comp), links = [];   // the chain's links, for the picture
+        for (const [x, ys] of adj) if (inComp.has(x)) for (const y of ys) if (x < y) links.push([x, y]);
         const intro = `Look at digit ${d} and its conjugate pairs — rows, columns or boxes where ${d} fits in exactly two cells, so one of the two must be ${d}. ` +
           `Chaining these pairs gives cells that alternate between two colours: green (${cellList(A)}) and blue (${cellList(B)}). ` +
           `Either every green cell is ${d} and no blue one is, or the other way round. `;
@@ -534,7 +536,7 @@
           for (let x = 0; x < S.length && !clash; x++) for (let y = x + 1; y < S.length; y++) if (sees(S[x], S[y])) { clash = [S[x], S[y]]; break; }
           if (clash) {
             return mk('simpleColoring', {
-              elim: S.map(i => [i, d]), cells: comp, marks,
+              elim: S.map(i => [i, d]), cells: comp, marks, links,
               short: `Simple Colouring on ${d} (wrap)`,
               text: intro + `Two ${name} cells, ${cellName(clash[0])} and ${cellName(clash[1])}, see each other — they can't both be ${d}, so ${name} is false. ` +
                 `Remove ${d} from every ${name} cell; the ${name === 'green' ? 'blue' : 'green'} cells are all ${d}.`
@@ -549,7 +551,7 @@
         }
         if (elim.length) {
           return mk('simpleColoring', {
-            elim, cells: comp, marks,
+            elim, cells: comp, marks, links,
             short: `Simple Colouring on ${d}`,
             text: intro + `${cellList(elim.map(e => e[0]))} ${elim.length > 1 ? 'each see' : 'sees'} both a green and a blue cell. ` +
               `Whichever colour turns out to be ${d}, ${elim.length > 1 ? 'they' : 'it'} would see a ${d}, so remove ${groupElims(elim)}.`

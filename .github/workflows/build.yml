@@ -28,7 +28,7 @@ jobs:
           node-version: '20'
 
       - name: Test game rules
-        run: node tests/engine.test.js 60
+        run: node tests/engine.test.js 60 && node tests/walk.test.js 60
 
       - name: Build signed APK
         working-directory: android
