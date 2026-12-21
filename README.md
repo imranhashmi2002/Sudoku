@@ -6,6 +6,9 @@ An offline Sudoku game for Android that also teaches you how to solve.
 - **Smart hints:** every hint names the technique, highlights the cells and explains what to do and why.
 - **Auto complete:** a button beside the board appears once 60% of the empty cells are solved and fills in the rest.
 - **Smart notes:** a note for a digit that its row, column or box already has is refused, and that digit glows red three times.
+- **Tap to find:** in hints and lessons, cell and unit names (R6C6, row 3, columns 2 and 9, box 5) are tappable and make those cells glow on the board.
+- **Why ignore the other digits:** when the pattern cells have other notes, the hint explains why those digits can be ignored (or why they are removed).
+- **Keep screen on:** the sun button next to the timer (also in the game menu and Settings) stops the screen turning off.
 - **Learn:** 26 lessons, from the basic rules to X-Wing, Swordfish, XY-Wing, W-Wing, Simple Colouring, Unique Rectangle, BUG+1 and XY-Chain. Each technique is explained in simple words with a one-line memory trick, has a "Learn in depth" walkthrough (what, why, step by step, where to look, common mistakes) and 12 real example grids. You fill the candidates, find the pattern, see why it works, and then keep solving. A "Memory tricks" sheet lists every trick for quick revision.
 
 No internet permission, no ads, no data collected.

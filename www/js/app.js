@@ -16,7 +16,7 @@
     set(k, v) { try { localStorage.setItem('sd.' + k, JSON.stringify(v)); } catch (e) { /* full */ } },
     del(k) { try { localStorage.removeItem('sd.' + k); } catch (e) { /* ignore */ } }
   };
-  const DEFAULTS = { theme: 'system', autoCheck: true, limit: true, autoRemove: true, hlArea: true, hlSame: true, hlDup: true, timer: true, vibrate: true };
+  const DEFAULTS = { theme: 'system', autoCheck: true, limit: true, autoRemove: true, hlArea: true, hlSame: true, hlDup: true, timer: true, vibrate: true, awake: false };
   const set = Object.assign({}, DEFAULTS, store.get('settings', {}));
   const saveSettings = () => store.set('settings', set);
   const learned = store.get('learned', {});
@@ -30,6 +30,28 @@
   }
   if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener('change', applyTheme);
   applyTheme();
+
+  // ---------- keep the screen on ----------
+  let wakeLock = null;
+  function applyAwake() {
+    const on = !!set.awake;
+    try { if (window.Android && Android.keepAwake) { Android.keepAwake(on); return; } } catch (e) { /* ignore */ }
+    try {   // browser fallback
+      if (on && !wakeLock && navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
+      if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch (e) { /* ignore */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && set.awake) applyAwake(); });
+  applyAwake();
+  function toggleAwake() {
+    set.awake = !set.awake; saveSettings(); applyAwake(); renderAwake();
+    toast(set.awake ? 'Screen stays on' : 'Screen turns off as normal');
+  }
+  function renderAwake() {
+    const b = document.getElementById('awakeBtn'); if (!b) return;
+    b.classList.toggle('on', !!set.awake);
+    b.setAttribute('aria-label', set.awake ? 'Screen stays on (tap to turn off)' : 'Keep screen on');
+  }
 
   function buzz(ms) {
     if (!set.vibrate) return;
@@ -338,6 +360,8 @@
   });
 
   $('gameBack').addEventListener('click', back);
+  $('awakeBtn').addEventListener('click', toggleAwake);
+  renderAwake();
   $('gameExtra').addEventListener('click', () => {
     if (S.mode === 'lesson') {
       const L = S.lesson;
@@ -357,6 +381,7 @@
     openSheet('<h3>Game</h3>' +
       '<button class="opt" data-o="new">New game<span>Choose difficulty</span></button>' +
       '<button class="opt" data-o="restart">Restart this puzzle<span>Clears your digits and notes</span></button>' +
+      `<button class="opt" data-o="awake">Keep screen on<span>${set.awake ? 'On' : 'Off'}</span></button>` +
       '<button class="opt" data-o="learn">Learn techniques<span></span></button>' +
       '<button class="opt" data-o="settings">Settings<span></span></button>');
     $('sheetBody').querySelectorAll('[data-o]').forEach(b => b.addEventListener('click', () => {
@@ -368,6 +393,7 @@
           { label: 'Restart', primary: true, action: () => { snapshot(); S.vals = S.vals.map((v, i) => S.givens[i] ? v : 0); S.notes.fill(0); S.done = false; afterMove(); } },
           { label: 'Cancel', cancel: true }]);
       }
+      if (o === 'awake') toggleAwake();
       if (o === 'learn') go('learn');
       if (o === 'settings') go('settings');
     }));
@@ -445,7 +471,7 @@
     }
     const needsNotes = step.elim.length && step.elim.concat(step.marks.map(m => [m[0], m[1]])).some(([i]) => !S.notes[i]);
     S.hl = step;
-    let html = `<div class="kicker">${['Easy', 'Medium', 'Hard', 'Expert'][step.level]} technique</div><h3>${step.name}</h3><p>${step.text}</p>`;
+    let html = `<div class="kicker">${['Easy', 'Medium', 'Hard', 'Expert'][step.level]} technique</div><h3>${step.name}</h3><p>${step.text}</p>` + whyIgnore(step, c);
     if (badNotes.length) html += `<p><b>Note:</b> your notes in ${badNotes.slice(0, 4).map(SE.cellName).join(', ')}${badNotes.length > 4 ? '…' : ''} are missing the right digit — Fast Pencil rebuilds them.</p>`;
     if (needsNotes) html += '<p><b>Tip:</b> this step works on candidates. Tap <b>Fast Pencil</b> so you can see them.</p>';
     html += legendFor(step);
@@ -456,6 +482,71 @@
     btns.push({ label: 'Close', action: closeHint });
     showHint(html, btns);
   });
+
+  // ---------- tappable cell names: R6C6, row 3, columns 2 and 7, box 5 ----------
+  const REF = /\b(rows|columns|boxes) ([1-9](?:, [1-9])*(?: and [1-9])?)|\bR([1-9])C([1-9])\b|\b(row|column|box) ([1-9])\b/gi;
+  function refCells(kind, nums) {
+    const base = { row: 0, rows: 0, column: 9, columns: 9, box: 18, boxes: 18 }[kind.toLowerCase()];
+    return [].concat(...nums.map(n => SE.UNITS[base + n - 1]));
+  }
+  function linkRefs(html) {
+    return html.split(/(<[^>]+>)/).map(part => part.startsWith('<') ? part : part.replace(REF, (m, pk, pn, r, c, sk, sn) => {
+      const cs = pk ? refCells(pk, pn.match(/[1-9]/g).map(Number)) : r ? [(r - 1) * 9 + (c - 1)] : refCells(sk, [+sn]);
+      return `<a class="ref" data-c="${cs.join(',')}">${m}</a>`;
+    })).join('');
+  }
+  // tap a name → those cells glow 3 times
+  function ping(list) {
+    for (const p of list) {
+      const el = cells[p].el;
+      el.classList.remove('ping'); void el.offsetWidth; el.classList.add('ping');
+      clearTimeout(el._ping); el._ping = setTimeout(() => el.classList.remove('ping'), 1700);
+    }
+  }
+  ['hintCard', 'lessonCard'].forEach(id => $(id).addEventListener('click', e => {
+    const a = e.target.closest('.ref'); if (!a) return;
+    ping(a.dataset.c.split(',').map(Number)); buzz(8);
+  }));
+
+  // ---------- "why can I ignore the other digits?" ----------
+  const ONE_DIGIT = ['pointing', 'claiming', 'xWing', 'swordfish', 'jellyfish', 'skyscraper', 'twoStringKite', 'simpleColoring'];
+  const HIDDEN = ['hiddenSingle', 'hiddenPair', 'hiddenTriple', 'hiddenQuad'];
+  function whyIgnore(step, cands) {
+    if (!cands || !step.marks || !step.marks.length) return '';
+    const D = SE.DIG, name = SE.cellName, list = ds => ds.join(', ').replace(/, (\d)$/, ' and $1');
+    const markBits = new Map(), elimBits = new Map();
+    for (const [i, d] of step.marks) markBits.set(i, (markBits.get(i) || 0) | bit(d));
+    for (const [i, d] of step.elim) elimBits.set(i, (elimBits.get(i) || 0) | bit(d));
+    const pat = [...markBits.keys()];
+    const extras = pat.map(i => [i, cands[i] & ~markBits.get(i) & ~(elimBits.get(i) || 0)]).filter(x => x[1] && !S.vals[x[0]]);
+    const show = xs => xs.slice(0, 3).map(([i, m]) => `${name(i)} (also ${list(D[m])})`).join(', ') + (xs.length > 3 ? ' …' : '');
+    const unit = step.units && step.units.length ? SE.unitName(step.units[0]) : 'this unit';
+    const d = step.marks[0][1];
+    let why = '';
+    if (ONE_DIGIT.includes(step.id) && extras.length) {
+      why = `${show(extras)} ${extras.length > 1 ? 'have' : 'has'} other notes too. <b>Ignore them.</b> This technique follows only digit ${d} and asks one question: ` +
+        `<i>where can ${d} go?</i> The other digits don't change that answer, so leave them as they are.`;
+    } else if (step.id === 'wWing' && extras.length) {
+      const lk = (step.marks.find(m => m[2] === 'b') || [0, d])[1];
+      why = `${show(extras)} ${extras.length > 1 ? 'have' : 'has'} other notes too. <b>Ignore them.</b> The bridge only needs digit ${lk} to have exactly two places in its unit — the other digits in those cells don't matter.`;
+    } else if (HIDDEN.includes(step.id)) {
+      const ds = D[step.marks.reduce((m, x) => m | bit(x[1]), 0)];
+      const inPat = step.id === 'hiddenSingle'
+        ? pat.map(i => [i, cands[i] & ~markBits.get(i)]).filter(x => x[1])
+        : pat.map(i => [i, elimBits.get(i) || 0]).filter(x => x[1]);
+      if (inPat.length) why = `${show(inPat)} ${inPat.length > 1 ? 'have' : 'has'} other notes. That is why this is called <i>hidden</i> — the other notes hide it. ` +
+        `But ${list(ds)} ${ds.length > 1 ? 'have' : 'has'} no other place in ${unit}, so ${pat.length > 1 ? 'these cells are taken by them' : `${name(pat[0])} must be ${ds[0]}`}. ` +
+        (step.id === 'hiddenSingle' ? 'The other notes simply lose.' : 'The other notes can\'t be right, so they are removed.');
+    } else if (step.id === 'uniqueRect' && step.elim.length) {
+      const t = step.elim[0][0], keep = cands[t] & ~(elimBits.get(t) || 0);
+      if (keep) why = `The fourth corner ${name(t)} also has ${list(D[keep])}. That's the key: those extra digits stop the rectangle from having two answers. ` +
+        `One of them must be right, so ${list(D[elimBits.get(t)])} ${D[elimBits.get(t)].length > 1 ? 'are' : 'is'} removed and ${list(D[keep])} stay.`;
+    }
+    // cells we remove from: only the red digits go
+    const targets = [...elimBits.keys()].filter(i => !markBits.has(i) && step.id !== 'uniqueRect' && (cands[i] & ~elimBits.get(i)));
+    const tline = targets.length ? `<p class="why-sub">Only the red digits are removed. Other notes in ${targets.slice(0, 3).map(name).join(', ')}${targets.length > 3 ? ' …' : ''} stay — this step says nothing about them.</p>` : '';
+    return why || tline ? `<div class="why">${why ? `<b class="why-t">Why ignore the other digits?</b><p>${why}</p>` : ''}${tline}</div>` : '';
+  }
 
   function legendFor(step) {
     const parts = [];
@@ -468,7 +559,7 @@
 
   function showHint(html, buttons) {
     const card = $('hintCard');
-    card.innerHTML = html + '<div class="row">' + buttons.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
+    card.innerHTML = linkRefs(html) + '<div class="row">' + buttons.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
     card.querySelectorAll('[data-i]').forEach(el => el.addEventListener('click', () => buttons[+el.dataset.i].action()));
     card.classList.remove('hidden');
     $('numpad').classList.add('hidden');
@@ -652,7 +743,7 @@
         btns.push({ label: 'Show me', primary: true, action: () => { L.phase = 'show'; renderLesson(); } });
       } else if (L.phase === 'show') {
         S.hl = st;
-        html = kick + `<h3>${st.short}</h3><p>${st.text}</p>` + legendFor(st);
+        html = kick + `<h3>${st.short}</h3><p>${st.text}</p>` + whyIgnore(st, L.cands) + legendFor(st);
         btns.push({ label: st.place.length ? 'Place it' : 'Remove candidates', primary: true, action: () => {
           for (const [i, d] of st.place) { S.vals[i] = d; S.notes[i] = 0; for (const p of SE.PEERS[i]) S.notes[p] &= ~bit(d); }
           for (const [i, d] of st.elim) S.notes[i] &= ~bit(d);
@@ -669,6 +760,7 @@
         btns.push({ label: 'Keep solving', primary: true, action: () => { L.phase = 'practice'; S.hl = null; layoutForMode(); renderAll(); } });
       }
     }
+    if (def.type === 'concept' || (L.phase !== 'intro' && L.phase !== 'deep')) html = linkRefs(html);
     card.innerHTML = html + '<div class="row">' + btns.map((b, i) => `<button class="cbtn ${b.primary ? 'primary' : ''}" data-i="${i}">${b.label}</button>`).join('') + '</div>';
     card.querySelectorAll('[data-i]').forEach(el => el.addEventListener('click', () => btns[+el.dataset.i].action()));
     card.scrollTop = 0;
@@ -763,7 +855,8 @@
     ['hlSame', 'Highlight same digits', 'Shade every cell (and note) with the selected digit'],
     ['hlDup', 'Show duplicates', 'Mark a digit red if it repeats in a row, column or box'],
     ['timer', 'Show timer', ''],
-    ['vibrate', 'Vibration', '']
+    ['vibrate', 'Vibration', ''],
+    ['awake', 'Keep screen on', 'The screen won\'t turn off or lock while the app is open']
   ];
   function renderSettings() {
     $('settingsList').innerHTML = SETTINGS.map(([k, t, d, opts]) => `<div class="set-row"><div class="st"><b>${t}</b>${d ? `<span>${d}</span>` : ''}</div>` +
@@ -773,12 +866,12 @@
     $('settingsList').querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.k;
       set[k] = b.dataset.v != null ? b.dataset.v : !set[k];
-      saveSettings(); if (k === 'theme') applyTheme(); renderSettings();
+      saveSettings(); if (k === 'theme') applyTheme(); if (k === 'awake') { applyAwake(); renderAwake(); } renderSettings();
     }));
   }
 
   // ---------- start ----------
   refreshHome();
   if (!store.get('seenRules', false)) { store.set('seenRules', true); }
-  self.__sudoku = { get S() { return S; }, openLesson, newGame, input };
+  self.__sudoku = { get S() { return S; }, openLesson, newGame, input, whyIgnore, linkRefs };
 })();

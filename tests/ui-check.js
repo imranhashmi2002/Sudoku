@@ -145,6 +145,11 @@ const errors = [];
     if (pencil === 'Fast Pencil') { await tapText('#lessonCard .cbtn', 'Fast Pencil'); await sleep(200); }
     await shot(`12-${id}-find`);
     await tapText('#lessonCard .cbtn', 'Show me'); await sleep(200); await shot(`13-${id}-show`);
+    console.log(id, 'names to tap:', await js('document.querySelectorAll("#lessonCard a.ref").length'),
+      '| why box:', await js('!!document.querySelector("#lessonCard .why")'));
+    await js('document.querySelector("#lessonCard a.ref") && document.querySelector("#lessonCard a.ref").click()'); await sleep(250);
+    console.log(id, 'cells glowing after tapping a name:', await js('document.querySelectorAll("#board .cell.ping").length'));
+    await shot(`13b-${id}-tapped-name`);
     await tapText('#lessonCard .cbtn', id === 'hiddenSingle' ? 'Place it' : 'Remove'); await sleep(200); await shot(`14-${id}-done`);
     await js(`history.length`);
     await tap('#gameBack'); await sleep(200);
@@ -158,6 +163,21 @@ const errors = [];
   // rules concept lesson
   await tap('#rulesBtn'); await sleep(300); await tapText('#lessonCard .cbtn', 'Next'); await tapText('#lessonCard .cbtn', 'Next'); await tapText('#lessonCard .cbtn', 'Next'); await tapText('#lessonCard .cbtn', 'Next'); await sleep(200);
   await shot('16-rules-peers');
+  await tap('#gameBack'); await sleep(200);
+
+  // "why ignore" notes across every lesson example
+  console.log('why-ignore notes:', await js(`(() => { const out = {}; const W = __sudoku.whyIgnore;
+    for (const id in SD.lessons) { let n = 0; SD.lessons[id].forEach(e => { const g = SE.fromStr(e.p);
+      const c = e.c ? (() => { const c = new Uint16Array(81); for (let i = 0; i < 81; i++) c[i] = parseInt(e.c.substr(i*2,2),36); return c; })() : SE.basicCands(g);
+      const st = SE.TECH[id].find(g, c); if (/why-t/.test(W(st, c))) n++; }); if (n) out[id] = n; }
+    return JSON.stringify(out); })()`));
+  // keep screen on button
+  await tap('#newGameBtn'); await tap('[data-level="easy"]'); await sleep(300);
+  await tap('#awakeBtn'); await sleep(200);
+  console.log('keep screen on:', await js('JSON.parse(localStorage.getItem("sd.settings")).awake'), await js('document.getElementById("awakeBtn").classList.contains("on")'));
+  await shot('21b-awake-on');
+  await tap('#awakeBtn'); await sleep(200);
+  console.log('keep screen off again:', await js('!JSON.parse(localStorage.getItem("sd.settings")).awake'));
   await tap('#gameBack'); await sleep(200);
 
   // every lesson example: the engine must find its step
