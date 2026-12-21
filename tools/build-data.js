@@ -1,18 +1,25 @@
 // Builds www/js/data.js: graded puzzle bank + example grids for each technique lesson.
-// Usage: node tools/build-data.js [minutes]
+// Usage: node tools/build-data.js [minutes] [--lessons-only]  (--lessons-only keeps the current puzzle bank)
 const fs = require('fs');
 const path = require('path');
 const SE = require('../www/js/engine.js');
 
 const MINUTES = +process.argv[2] || 8;
-const PER_LEVEL = 150, PER_LESSON = 3;
+const PER_LEVEL = 150, PER_LESSON = 12;
+const LESSONS_ONLY = process.argv.includes('--lessons-only');
 const LEVELS = ['easy', 'medium', 'hard', 'expert'];
 const TARGET_CLUES = { easy: 38, medium: 31, hard: 27 };
 const rand = SE.rng(20261211);
 const bank = { easy: [], medium: [], hard: [], expert: [] };
+if (LESSONS_ONLY) {               // reuse the current puzzle bank; only rebuild lesson grids
+  const old = {};
+  new Function('self', fs.readFileSync(path.join(__dirname, '../www/js/data.js'), 'utf8'))(old);
+  Object.assign(bank, old.SD.bank);
+}
 const best = {}, extra = {};          // lessons: best = technique is the first non-single step; extra = fallback
 SE.TECHS.forEach(t => { best[t.id] = []; extra[t.id] = []; });
 const seenPos = new Set();
+let fromThis = new Set();          // techniques already taken from the current puzzle (one each, so examples differ)
 const enc = c => Array.from(c, v => v.toString(36).padStart(2, '0')).join('');
 
 function clues(g) { return g.filter(v => v).length; }
@@ -33,16 +40,17 @@ function fillTo(p, sol, target, level) {
 
 function addLesson(id, g, c, isBest) {
   const key = id + SE.toStr(g);
-  if (seenPos.has(key)) return;
+  if (seenPos.has(key) || fromThis.has(id)) return;
   const list = isBest ? best[id] : extra[id];
   if (list.length >= PER_LESSON) return;
-  seenPos.add(key);
+  seenPos.add(key); fromThis.add(id);
   const basic = SE.basicCands(g);
   const same = basic.every((v, i) => v === c[i]);
   list.push(same ? { p: SE.toStr(g) } : { p: SE.toStr(g), c: enc(c) });
 }
 
 function collectLessons(p) {
+  fromThis = new Set();
   const g = p.slice(), c = SE.basicCands(g);
   const T = SE.TECH;
   // hidden single at the very start
@@ -98,6 +106,7 @@ const full = () => LEVELS.every(l => bank[l].length >= PER_LEVEL) &&
 while (!full() && Date.now() - start < MINUTES * 60000) {
   const { puzzle, solution } = SE.makePuzzle(rand);
   made++;
+  if (LESSONS_ONLY && made % 2000 === 0) console.log(`${made} made in ${((Date.now() - start) / 1000) | 0}s — ` + SE.TECHS.map(t => t.id + " " + (best[t.id].length + extra[t.id].length)).filter(x => !x.endsWith(" " + PER_LESSON)).join(", "));
   const gr = SE.grade(puzzle);
   collectLessons(puzzle);
   if (!gr.solved) continue;

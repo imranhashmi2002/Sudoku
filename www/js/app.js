@@ -74,7 +74,7 @@
   document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
 
   // ---------- sheet & dialog ----------
-  function openSheet(html) { $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); }
+  function openSheet(html) { $('sheetBody').classList.remove('tall'); $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); }
   function closeSheet() { $('sheet').classList.add('hidden'); }
   $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
   let dialogDone = null;
@@ -563,11 +563,25 @@
       const st = L.step;
       const exN = SD.lessons[def.id].length;
       const kick = `<div class="kicker">${def.group} · ${def.tag} · Example ${L.ex + 1}/${exN}</div>`;
+      const tryIt = { label: 'Try it on this grid', primary: true, action: () => { L.phase = def.noPencil ? 'find' : 'pencil'; renderLesson(); } };
       if (L.phase === 'intro') {
         S.hl = null;
-        html = kick + `<h3>${def.name}</h3><h4>What it is</h4><p>${def.what}</p><h4>Why it works</h4><p>${def.why}</p>` +
-          '<h4>How to spot it</h4><ol>' + def.how.map(h => `<li>${h}</li>`).join('') + '</ol>';
-        btns.push({ label: 'Try it on this grid', primary: true, action: () => { L.phase = def.noPencil ? 'find' : 'pencil'; renderLesson(); } });
+        html = kick + `<h3>${def.name}</h3>` +
+          (def.easy ? `<h4>In simple words</h4><div class="easy"><p>${def.easy}</p></div>` : `<h4>What it is</h4><p>${def.what}</p>`) +
+          trickHtml(def) +
+          '<h4>Do it in steps</h4><ol>' + def.how.map(h => `<li>${h}</li>`).join('') + '</ol>' +
+          `<p style="color:var(--muted);font-size:13.5px">${exN} examples to practise. Want the full explanation? Tap <b>Learn in depth</b>.</p>`;
+        btns.push({ label: 'Learn in depth', action: () => { L.phase = 'deep'; L.page = 0; renderLesson(); } });
+        btns.push(tryIt);
+      } else if (L.phase === 'deep') {
+        S.hl = null;
+        const pages = deepPages(def);
+        const p = pages[L.page];
+        html = `<div class="kicker">${def.name} · In depth · ${L.page + 1}/${pages.length}</div><h3>${p.t}</h3>${p.x}` +
+          '<div class="dots">' + pages.map((_, k) => `<i class="${k === L.page ? 'on' : ''}"></i>`).join('') + '</div>';
+        btns.push({ label: 'Back', action: () => { if (L.page > 0) L.page--; else L.phase = 'intro'; renderLesson(); } });
+        if (L.page < pages.length - 1) btns.push({ label: 'Next', primary: true, action: () => { L.page++; renderLesson(); } });
+        else btns.push(tryIt);
       } else if (L.phase === 'pencil') {
         S.hl = null;
         html = kick + '<h3>Step 1 · Fill in the candidates</h3><p>This technique works on candidates (pencil marks). Tap <b>Fast Pencil</b>: it writes every digit that can still go into each empty cell.</p>' +
@@ -578,7 +592,8 @@
         } });
       } else if (L.phase === 'find') {
         S.hl = { units: st.units };
-        html = kick + `<h3>Step ${def.noPencil ? 1 : 2} · Find the ${def.name}</h3><p>${findTip(def, st)}</p><p>Take a moment to look, then tap <b>Show me</b>.</p>`;
+        html = kick + `<h3>Step ${def.noPencil ? 1 : 2} · Find the ${def.name}</h3><p>${findTip(def, st)}</p>` + trickHtml(def) +
+          '<p>Take a moment to look, then tap <b>Show me</b>.</p>';
         btns.push({ label: 'Show me', primary: true, action: () => { L.phase = 'show'; renderLesson(); } });
       } else if (L.phase === 'show') {
         S.hl = st;
@@ -593,8 +608,9 @@
         S.hl = { cells: st.place.map(p => p[0]).concat(st.elim.map(e => e[0])) };
         html = kick + `<h3>Done!</h3><p>${st.place.length ? 'The digit is placed.' : `${st.elim.length} candidate${st.elim.length > 1 ? 's' : ''} removed.`} ` +
           `That's the ${def.name}: ${def.summary.charAt(0).toLowerCase() + def.summary.slice(1)}</p>` +
-          '<p>You can try another example, or keep solving this grid yourself — Hint explains every next step.</p>';
-        btns.push({ label: 'Another example', action: () => openLesson(def.id, (L.ex + 1) % exN, true) });
+          trickHtml(def) +
+          `<p>Practise until you can spot it without help: try example ${(L.ex + 1) % exN + 1} of ${exN}, or keep solving this grid yourself — Hint explains every next step.</p>`;
+        btns.push({ label: 'Next example', action: () => openLesson(def.id, (L.ex + 1) % exN, true) });
         btns.push({ label: 'Keep solving', primary: true, action: () => { L.phase = 'practice'; S.hl = null; layoutForMode(); renderAll(); } });
       }
     }
@@ -602,6 +618,27 @@
     card.querySelectorAll('[data-i]').forEach(el => el.addEventListener('click', () => btns[+el.dataset.i].action()));
     card.scrollTop = 0;
     renderBoard();
+  }
+  function trickHtml(def) { return def.trick ? `<div class="trick"><b>Remember:</b><span>${def.trick}</span></div>` : ''; }
+  // "Learn in depth": one idea per page
+  function deepPages(def) {
+    const pages = [
+      { t: 'What it is', x: `<p>${def.what}</p>` },
+      { t: 'Why it works', x: `<p>${def.why}</p>` },
+      { t: 'Step by step', x: '<ol>' + def.how.map(h => `<li>${h}</li>`).join('') + '</ol>' }
+    ];
+    if (def.look) pages.push({ t: 'Where to look', x: `<p>${def.look}</p>` });
+    if (def.mistakes) pages.push({ t: 'Common mistakes', x: '<ul>' + def.mistakes.map(m => `<li>${m}</li>`).join('') + '</ul>' });
+    pages.push({ t: 'Remember it', x: trickHtml(def) + (def.related ? `<h4>Similar techniques</h4><p>${def.related}</p>` : '') +
+      '<p>Now try it on a real grid. The more examples you do, the faster your eyes find it.</p>' });
+    return pages;
+  }
+  function openCheatSheet() {
+    const tech = self.LESSONS.filter(l => l.trick);
+    openSheet('<h3>Memory tricks</h3><p style="margin:-6px 4px 12px;color:var(--muted);font-size:14px">One line for each technique. Tap one to open its lesson.</p>' +
+      tech.map(l => `<button class="cheat" data-l="${l.id}"><b>${l.name}</b><span>${l.trick}</span></button>`).join(''));
+    $('sheetBody').classList.add('tall');
+    $('sheetBody').querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => { closeSheet(); openLesson(b.dataset.l); }));
   }
   function hasExtra() {
     const b = SE.basicCands(S.vals);
@@ -636,11 +673,13 @@
     const groups = [];
     self.LESSONS.forEach(l => { let g = groups.find(x => x.name === l.group); if (!g) groups.push(g = { name: l.group, items: [] }); g.items.push(l); });
     const done = Object.keys(learned).length;
-    $('learnList').innerHTML = `<p style="color:var(--muted);margin:8px 4px 0;font-size:14px">${done} of ${self.LESSONS.length} lessons done. Each one opens a real grid: fill the candidates, find the pattern, and see why it works.</p>` +
+    $('learnList').innerHTML = `<p style="color:var(--muted);margin:8px 4px 0;font-size:14px">${done} of ${self.LESSONS.length} lessons done. Each technique explains the idea in simple words, gives you a trick to remember it, and has 12 real grids to practise on.</p>` +
+      '<button class="cheat-btn" id="cheatBtn">Memory tricks<span>Every technique in one line — quick to revise</span></button>' +
       groups.map(g => `<div class="group-title">${g.name}</div>` + g.items.map(l =>
         `<button class="lesson-item" data-l="${l.id}"><span class="check ${learned[l.id] ? 'done' : ''}"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span>` +
         `<div class="li-text"><b>${l.name}</b><span>${l.summary}</span></div><span class="tag ${l.tag.split(' ')[0]}">${l.tag}</span></button>`).join('')).join('');
     $('learnList').querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => openLesson(b.dataset.l)));
+    $('cheatBtn').addEventListener('click', openCheatSheet);
   }
 
   // ---------- stats screen ----------

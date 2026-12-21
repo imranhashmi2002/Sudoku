@@ -4,7 +4,7 @@ An offline Sudoku game for Android that also teaches you how to solve.
 
 - **Play:** Easy, Medium, Hard and Expert puzzles. Each one is checked to have exactly one solution and graded by the techniques it needs, with no guessing required. You get notes, unlimited **Fast Pencil** (fills every candidate), undo, erase, a mistake check, timer and pause, statistics, and light and dark themes.
 - **Smart hints:** every hint names the technique, highlights the cells and explains what to do and why.
-- **Learn:** 26 lessons, from the basic rules to X-Wing, Swordfish, XY-Wing, W-Wing, Simple Colouring, Unique Rectangle, BUG+1 and XY-Chain. Each lesson opens real example grids. You fill the candidates, find the pattern, see why it works, and then keep solving.
+- **Learn:** 26 lessons, from the basic rules to X-Wing, Swordfish, XY-Wing, W-Wing, Simple Colouring, Unique Rectangle, BUG+1 and XY-Chain. Each technique is explained in simple words with a one-line memory trick, has a "Learn in depth" walkthrough (what, why, step by step, where to look, common mistakes) and 12 real example grids. You fill the candidates, find the pattern, see why it works, and then keep solving. A "Memory tricks" sheet lists every trick for quick revision.
 
 No internet permission, no ads, no data collected.
 
@@ -17,7 +17,8 @@ No internet permission, no ads, no data collected.
 ## Project
 
 - `www/`: the app (HTML, CSS, JavaScript). `js/engine.js` holds the solver, generator and all techniques.
-- `tools/build-data.js`: builds the graded puzzle bank and the lesson grids (`www/js/data.js`).
+- `tools/build-data.js`: builds the graded puzzle bank and the lesson grids (`www/js/data.js`). `--lessons-only` keeps the bank and rebuilds only the lesson grids.
+- `www/js/lessons-easy.js`: simple explanations, memory tricks and in-depth notes for every technique.
 - `tests/engine.test.js`: checks that every technique only removes wrong candidates and places right digits.
 - `android/`: a small Android app that shows `www/`, fully offline.
 - Every push to `main` builds a signed `.apk` with GitHub Actions and publishes it as a release.

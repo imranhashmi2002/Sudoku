@@ -107,8 +107,16 @@ const errors = [];
   // learn
   await tapText('.btn', 'Learn techniques'); await sleep(300); await shot('10-learn-list');
   await js(`window.scrollTo(0,0)`);
+  await tap('#cheatBtn'); await sleep(300); await shot('10b-memory-tricks');
+  await js(`document.querySelector('#sheet').click()`); await sleep(200);
+  // learn in depth: walk every page of one lesson
+  await js(`__sudoku.openLesson('xWing')`); await sleep(300);
+  await tapText('#lessonCard .cbtn', 'Learn in depth'); await sleep(200); await shot('10c-xwing-deep-1');
+  for (let k = 0; k < 5; k++) { await tapText('#lessonCard .cbtn', 'Next'); await sleep(100); }
+  await shot('10d-xwing-deep-last');
+  await tap('#gameBack'); await sleep(200);
   for (const id of ['xWing', 'hiddenSingle', 'simpleColoring']) {
-    await js(`__sudoku.openLesson('${id}')`); await sleep(300);
+    await js(`__sudoku.openLesson('${id}')`); await sleep(1000);
     await shot(`11-${id}-intro`);
     await tapText('#lessonCard .cbtn', 'Try it'); await sleep(200);
     const pencil = await js(`!!document.querySelector('#lessonCard .cbtn') && document.querySelector('#lessonCard .cbtn').textContent`);
