@@ -104,6 +104,28 @@ const errors = [];
   console.log('win dialog:', await js(`document.querySelector('#dialogBody h2').textContent`));
   await tapText('#dialogBody .cbtn', 'Home'); await sleep(300);
 
+  // blocked note + red glow, then auto complete
+  await tap('#newGameBtn'); await tap('[data-level="easy"]'); await sleep(400);
+  const clashCase = await js(`(() => { const S = __sudoku.S; for (let i = 0; i < 81; i++) if (!S.vals[i]) for (let d = 1; d <= 9; d++)
+    if (SE.PEERS[i].some(p => S.vals[p] === d)) return [i, d]; })()`);
+  await tap('#notesBtn'); await tap(`#board .cell[data-i="${clashCase[0]}"]`);
+  await js(`document.querySelectorAll('#numpad .num')[${clashCase[1] - 1}].click()`); await sleep(250);
+  await shot('09b-note-clash');
+  console.log('blocked note added:', await js(`!!(__sudoku.S.notes[${clashCase[0]}] & (1 << ${clashCase[1]}))`),
+    '| glowing cells:', await js(`document.querySelectorAll('#board .cell.clash').length`));
+  await sleep(1800);
+  console.log('glow gone after 3 pulses:', await js(`document.querySelectorAll('#board .cell.clash').length === 0`));
+  await tap('#notesBtn');
+  console.log('auto button before 60%:', await js(`!document.getElementById('autoBtn').classList.contains('hidden')`));
+  await js(`(() => { const S = __sudoku.S; const e = []; for (let i = 0; i < 81; i++) if (!S.givens[i]) e.push(i);
+    e.slice(0, Math.ceil(e.length * 0.6)).forEach(i => { S.sel = i; __sudoku.input(S.sol[i]); }); })()`); await sleep(500);
+  console.log('auto button at 60%:', await js(`!document.getElementById('autoBtn').classList.contains('hidden') && document.getElementById('autoPct').textContent`));
+  await shot('09c-auto-button');
+  await tap('#autoBtn'); await sleep(2600);
+  console.log('after auto complete:', await js(`document.querySelector('#dialogBody h2') && document.querySelector('#dialogBody h2').textContent`));
+  await shot('09d-auto-done');
+  await tapText('#dialogBody .cbtn', 'Home'); await sleep(300);
+
   // learn
   await tapText('.btn', 'Learn techniques'); await sleep(300); await shot('10-learn-list');
   await js(`window.scrollTo(0,0)`);

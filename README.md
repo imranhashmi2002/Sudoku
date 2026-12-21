@@ -4,6 +4,8 @@ An offline Sudoku game for Android that also teaches you how to solve.
 
 - **Play:** Easy, Medium, Hard and Expert puzzles. Each one is checked to have exactly one solution and graded by the techniques it needs, with no guessing required. You get notes, unlimited **Fast Pencil** (fills every candidate), undo, erase, a mistake check, timer and pause, statistics, and light and dark themes.
 - **Smart hints:** every hint names the technique, highlights the cells and explains what to do and why.
+- **Auto complete:** a button beside the board appears once 60% of the empty cells are solved and fills in the rest.
+- **Smart notes:** a note for a digit that its row, column or box already has is refused, and that digit glows red three times.
 - **Learn:** 26 lessons, from the basic rules to X-Wing, Swordfish, XY-Wing, W-Wing, Simple Colouring, Unique Rectangle, BUG+1 and XY-Chain. Each technique is explained in simple words with a one-line memory trick, has a "Learn in depth" walkthrough (what, why, step by step, where to look, common mistakes) and 12 real example grids. You fill the candidates, find the pattern, see why it works, and then keep solving. A "Memory tricks" sheet lists every trick for quick revision.
 
 No internet permission, no ads, no data collected.

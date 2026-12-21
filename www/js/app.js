@@ -163,6 +163,7 @@
   function openGameScreen() {
     if (stack[stack.length - 1] !== 'game') go('game'); else show('game');
     S.paused = false; S.sel = S.sel >= 0 ? S.sel : -1; S.hl = null;
+    board.classList.remove('win');
     $('hintCard').classList.add('hidden');
     layoutForMode();
     renderAll();
@@ -213,13 +214,18 @@
   }
 
   function input(d) {
-    if (!S || S.done || S.paused) return;
+    if (!S || S.done || S.paused || S.auto) return;
     const i = S.sel;
     if (i < 0) { toast('Select a cell first'); return; }
     if (S.givens[i]) return;
     clearHint();
     if (S.notesMode) {
       if (S.vals[i]) return;
+      // adding a note the row, column or box already has: refuse, and make that digit glow red
+      if (!(S.notes[i] & bit(d))) {
+        const blockers = SE.PEERS[i].filter(p => S.vals[p] === d);
+        if (blockers.length) { clash(blockers); buzz(60); return; }
+      }
       snapshot();
       S.notes[i] ^= bit(d);
       afterMove(); return;
@@ -244,21 +250,67 @@
 
   function afterMove() { renderAll(); saveGame(); }
 
+  // red glow (3 pulses, then back to normal) on the cells that block a note
+  function clash(list) {
+    for (const p of list) {
+      const el = cells[p].el;
+      el.classList.remove('clash'); void el.offsetWidth; el.classList.add('clash');
+      clearTimeout(el._clash); el._clash = setTimeout(() => el.classList.remove('clash'), 1600);
+    }
+  }
+
+  // ---------- auto complete ----------
+  // shown beside the board once 60% of the cells you had to fill are correct
+  const AUTO_AT = 0.6;
+  function progress() {
+    let need = 0, ok = 0;
+    for (let i = 0; i < 81; i++) if (!S.givens[i]) { need++; if (S.vals[i] === S.sol[i]) ok++; }
+    return need ? ok / need : 1;
+  }
+  function renderAuto() {
+    const btn = $('autoBtn');
+    const show = S && S.mode === 'play' && !S.done && !S.auto && !S.paused &&
+      $('hintCard').classList.contains('hidden') && progress() >= AUTO_AT;
+    if (show) $('autoPct').textContent = Math.floor(progress() * 100) + '% done';
+    btn.classList.toggle('hidden', !show);
+  }
+  $('autoBtn').addEventListener('click', () => {
+    if (!S || S.mode !== 'play' || S.done || S.auto) return;
+    const G = S;
+    const todo = [];
+    for (let i = 0; i < 81; i++) if (G.vals[i] !== G.sol[i]) todo.push(i);
+    if (!todo.length) return;
+    clearHint(); snapshot();
+    G.auto = true; G.sel = -1; renderAll();
+    let k = 0;
+    const step = () => {
+      if (S !== G) { G.auto = false; return; }       // left the game mid-way: keep what's filled
+      const i = todo[k++], d = G.sol[i];
+      G.vals[i] = d; G.notes[i] = 0;
+      for (const p of SE.PEERS[i]) G.notes[p] &= ~bit(d);
+      cells[i].el.classList.remove('pop'); void cells[i].el.offsetWidth; cells[i].el.classList.add('pop');
+      renderBoard();
+      if (k < todo.length) return setTimeout(step, Math.max(25, Math.min(70, 1800 / todo.length)));
+      G.auto = false; afterMove(); checkDone();
+    };
+    step();
+  });
+
   $('eraseBtn').addEventListener('click', () => {
-    if (!S || S.done || S.paused) return;
+    if (!S || S.done || S.paused || S.auto) return;
     const i = S.sel; if (i < 0 || S.givens[i]) return;
     if (S.vals[i] && S.vals[i] === S.sol[i] && set.autoCheck) { toast('That digit is correct'); return; }
     if (!S.vals[i] && !S.notes[i]) return;
     clearHint(); snapshot(); S.vals[i] = 0; S.notes[i] = 0; afterMove();
   });
   $('undoBtn').addEventListener('click', () => {
-    if (!S || S.done || S.paused || !S.undo.length) return;
+    if (!S || S.done || S.paused || S.auto || !S.undo.length) return;
     clearHint();
     const u = S.undo.pop(); S.vals = u.vals; S.notes = u.notes; S.sel = u.sel; afterMove();
   });
   $('notesBtn').addEventListener('click', () => { if (!S) return; S.notesMode = !S.notesMode; renderTools(); saveGame(); });
   $('pencilBtn').addEventListener('click', () => {
-    if (!S || S.done || S.paused) return;
+    if (!S || S.done || S.paused || S.auto) return;
     clearHint(); snapshot(); fastPencil(); afterMove();
     toast('All candidates filled in');
   });
@@ -367,7 +419,7 @@
   function clearHint() { if (S && S.hl && !(S.mode === 'lesson' && S.lesson.phase !== 'practice')) { S.hl = null; $('hintCard').classList.add('hidden'); } }
 
   $('hintBtn').addEventListener('click', () => {
-    if (!S || S.done || S.paused) return;
+    if (!S || S.done || S.paused || S.auto) return;
     // 1. wrong digits first
     const wrong = [];
     for (let i = 0; i < 81; i++) if (S.vals[i] && S.vals[i] !== S.sol[i]) wrong.push(i);
@@ -420,6 +472,7 @@
     card.querySelectorAll('[data-i]').forEach(el => el.addEventListener('click', () => buttons[+el.dataset.i].action()));
     card.classList.remove('hidden');
     $('numpad').classList.add('hidden');
+    $('autoBtn').classList.add('hidden');
     card.scrollTop = 0;
     renderBoard();
   }
@@ -469,6 +522,7 @@
 
   function renderBoard() {
     if (!S) return;
+    renderAuto();
     const sel = S.sel, sv = sel >= 0 ? S.vals[sel] : 0;
     const hl = S.hl;
     const hu = new Set(), hc = new Set(), hs = new Set(), hp = new Map(), mark = new Map();
@@ -526,6 +580,7 @@
     const fromGame = stack[stack.length - 1] === 'game' && prev && prev.mode === 'play' && !replace;
     if (fromGame) saveGame();
     S = blank(); S.mode = 'lesson';
+    board.classList.remove('win');
     S.returnTo = fromGame ? prev : (prev && prev.mode === 'lesson' ? prev.returnTo : null);
     S.lesson = { def, ex, phase: 'intro', page: 0, step: null, cands: null };
     if (def.type === 'concept') {

@@ -72,6 +72,20 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .cell.wrong .v { color: var(--wrong); }
 .cell .nt { position: absolute; inset: 1px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
 .cell .nt span { display: grid; place-items: center; font-size: min(2.75vw, 13px); line-height: 1; color: var(--note); border-radius: 3px; }
+/* a note that can't go here: the digit that blocks it glows red 3 times */
+.board .cell.clash, .board.win .cell.clash { animation: clash .5s ease-in-out 3; }
+.board .cell.clash .v { animation: clashText .5s ease-in-out 3; }
+@keyframes clash { 50% { background: rgba(224, 71, 91, .30); box-shadow: inset 0 0 0 2px #E0475B, 0 0 12px 2px rgba(224, 71, 91, .7); z-index: 2; } }
+@keyframes clashText { 50% { color: #E0475B; text-shadow: 0 0 8px rgba(224, 71, 91, .8); } }
+/* auto complete: appears beside the board once the puzzle is 60% done */
+.auto-btn { position: absolute; right: 0; top: calc(100% + 14px); z-index: 3; display: flex; align-items: center; gap: 8px;
+  padding: 10px 16px 10px 14px; border-radius: 26px 0 0 26px; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px;
+  box-shadow: 0 6px 18px rgba(47, 107, 235, .35); animation: slideIn .35s ease; }
+.auto-btn svg { width: 22px; height: 22px; fill: #FFD54A; stroke: none; }
+.auto-btn span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.auto-btn small { font-weight: 500; font-size: 12px; opacity: .85; }
+.auto-btn:active { transform: scale(.97); }
+@keyframes slideIn { from { transform: translateX(110%); } }
 .cell.area { background: var(--area); }
 .cell.same { background: var(--same); }
 .cell.sel { background: var(--sel); }
